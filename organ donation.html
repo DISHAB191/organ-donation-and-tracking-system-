@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Organ Donation Tracker — Fixed</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --muted:#94a3b8;
+      --accent1:#06b6d4;
+      --accent2:#7c3aed;
+      --success:#10b981;
+      --danger:#ef4444;
+      --radius:12px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family:Inter,Segoe UI,Roboto,Arial}
+    body{
+      min-height:100vh;
+      background:
+        radial-gradient(900px 400px at 10% 10%, rgba(124,58,237,0.12), transparent 6%),
+        radial-gradient(800px 350px at 95% 90%, rgba(6,182,212,0.08), transparent 6%),
+        var(--bg);
+      color:#e6eef8;
+      padding:24px;
+    }
+    header{max-width:1200px;margin:0 auto 18px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+    .logo{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,var(--accent2),var(--accent1));display:grid;place-items:center;font-weight:800}
+    h1{font-size:1.1rem}
+    p.lead{color:var(--muted);font-size:.95rem}
+
+    .container{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:300px 1fr 360px;gap:18px;align-items:start}
+
+    .panel{
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      padding:14px;border-radius:var(--radius);border:1px solid rgba(255,255,255,0.03)
+    }
+    label{display:block;color:var(--muted);font-size:.85rem;margin:8px 0 6px}
+    input[type="text"],input[type="number"],select,button{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#fff;font-size:.95rem;margin-bottom:8px}
+    button.primary{background:linear-gradient(90deg,var(--accent1),var(--accent2));border:none;color:#071129;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:#fff}
+    .muted{color:var(--muted);font-size:.9rem}
+
+    .hospitals{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+    .hospital-card{min-width:150px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent}
+    .donor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:12px}
+
+    .donor-card{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;display:flex;flex-direction:column;gap:8px}
+    .avatar{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent1),var(--accent2));display:grid;place-items:center;font-weight:700;color:#071129}
+    .donor-top{display:flex;gap:10px;align-items:center}
+    .pill{font-size:.8rem;padding:6px 8px;border-radius:999px;background:rgba(255,255,255,0.02);color:var(--muted)}
+
+    .card-actions{display:flex;gap:8px;justify-content:flex-end}
+    .btn-sm{padding:8px 10px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+    .btn-primary{background:linear-gradient(90deg,var(--accent1),var(--accent2));color:#071129}
+    .btn-danger{background:linear-gradient(90deg,#ff7a7a,var(--danger));color:#fff}
+    .btn-outline{background:transparent;border:1px solid rgba(255,255,255,0.06);color:#fff}
+
+    .transfer-card{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;margin-bottom:8px}
+    .status{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:700;font-size:.8rem}
+    .status.pending{background:rgba(255,255,255,0.02);color:var(--muted)}
+    .status.dispatched{background:rgba(6,182,212,0.12);color:var(--accent1)}
+    .status.in-transit{background:rgba(124,58,237,0.12);color:var(--accent2)}
+    .status.delivered{background:rgba(16,185,129,0.12);color:var(--success)}
+
+    .progress-bar{height:8px;background:rgba(255,255,255,0.03);border-radius:8px;overflow:hidden;margin-top:8px}
+    .progress-inner{height:100%;width:0%;background:linear-gradient(90deg,var(--accent1),var(--accent2));transition:width .5s ease}
+
+    @media (max-width:1000px){.container{grid-template-columns:1fr;}}
+    footer{max-width:1200px;margin:18px auto;color:var(--muted);font-size:.9rem;text-align:center}
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="logo">OD</div>
+      <div>
+        <h1>Organ Donation Tracker</h1>
+        <p class="lead">Connect donors across hospitals. Track transfers and delivery status.</p>
+      </div>
+    </div>
+    <div style="text-align:right">
+      <div style="color:var(--muted)">Active Hospitals</div>
+      <div id="hospitalCount" style="font-weight:800">0</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- LEFT: Add Donor / Manage Hospitals -->
+    <aside class="panel" aria-label="controls">
+      <h2 style="margin-bottom:6px">Add Donor</h2>
+      <div class="muted" style="margin-bottom:8px">Fill details and assign to a hospital.</div>
+      <form id="donorForm">
+        <label for="name">Full name</label>
+        <input id="name" type="text" placeholder="e.g., Ravi Kumar" required>
+
+        <label for="age">Age</label>
+        <input id="age" type="number" min="1" max="120" placeholder="e.g., 32" required>
+
+        <label for="bloodGroup">Blood Group</label>
+        <select id="bloodGroup" required>
+          <option value="">Select Blood Group</option>
+          <option>A+</option><option>A-</option>
+          <option>B+</option><option>B-</option>
+          <option>O+</option><option>O-</option>
+          <option>AB+</option><option>AB-</option>
+        </select>
+
+        <label for="organ">Organ to Donate</label>
+        <input id="organ" type="text" placeholder="e.g., Kidney" required>
+
+        <label for="hospitalSelect">Hospital</label>
+        <select id="hospitalSelect" required></select>
+
+        <button class="primary" type="submit">Add Donor</button>
+      </form>
+
+      <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+      <h2 style="margin-bottom:6px">Manage Hospitals</h2>
+      <div class="muted" style="margin-bottom:8px">Add or remove hospitals.</div>
+      <div style="display:flex;gap:8px">
+        <input id="newHospital" type="text" placeholder="New hospital name">
+        <button id="addHospitalBtn" class="ghost btn-sm">Add</button>
+      </div>
+      <ul id="hospitalList" style="list-style:none;margin-top:10px;padding-left:0"></ul>
+    </aside>
+
+    <!-- CENTER: Hospitals + Donors -->
+    <section class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h2 style="margin:0">Hospitals & Donors</h2>
+          <div class="muted" style="margin-top:6px">Click a hospital to filter donors.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="globalSearch" placeholder="Search by name, organ or blood group..." style="min-width:220px">
+          <select id="hospitalFilter" style="min-width:160px">
+            <option value="">All hospitals</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="hospitalsContainer" class="hospitals"></div>
+
+      <h3 style="margin-top:12px">Available Donors</h3>
+      <div id="donorGrid" class="donor-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- RIGHT: Transfers -->
+    <aside class="panel">
+      <h2 style="margin-bottom:6px">Transfers & Tracking</h2>
+      <div class="muted" style="margin-bottom:8px">Create transfers and advance their status.</div>
+
+      <div id="transferList" style="margin-top:8px"></div>
+
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="simulateAll" class="btn-sm btn-outline">Simulate Progress</button>
+        <button id="clearDelivered" class="btn-sm btn-danger">Clear Delivered</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer>© 2025 Organ Donation Tracker — Single-file demo</footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // -------- utilities ----------
+      function idGen(prefix='id'){ return prefix + '_' + Math.random().toString(36).slice(2,10); }
+      function nowStr(){ return new Date().toISOString(); }
+      const LS = { donors: 'od_donors_v1', hospitals: 'od_hospitals_v1', transfers: 'od_transfers_v1' };
+      const load = (k, fallback) => {
+        try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch(e){ return fallback; }
+      };
+      const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+      // -------- initial data ----------
+      let hospitals = load(LS.hospitals, null);
+      if(!hospitals || !Array.isArray(hospitals) || hospitals.length === 0){
+        hospitals = [
+          { id: idGen('h'), name: 'City General Hospital', city: 'Mumbai' },
+          { id: idGen('h'), name: 'St. Mary Medical Center', city: 'Pune' },
+          { id: idGen('h'), name: 'Green Valley Hospital', city: 'Bengaluru' }
+        ];
+        save(LS.hospitals, hospitals);
+      }
+
+      let donors = load(LS.donors, []);
+      let transfers = load(LS.transfers, []);
+
+      // seed donors only if none exist
+      if(donors.length === 0){
+        donors = [
+          { id: idGen('donor'), name: 'Anjali Patil', age: 29, bloodGroup: 'O+', organ: 'Kidney', hospitalId: hospitals[0].id, createdAt: nowStr() },
+          { id: idGen('donor'), name: 'Rajesh Singh', age: 52, bloodGroup: 'A+', organ: 'Liver', hospitalId: hospitals[1].id, createdAt: nowStr() },
+          { id: idGen('donor'), name: 'Sunita Rao', age: 36, bloodGroup: 'B+', organ: 'Cornea', hospitalId: hospitals[0].id, createdAt: nowStr() }
+        ];
+        save(LS.donors, donors);
+      }
+
+      // -------- DOM refs ----------
+      const hospitalSelect = document.getElementById('hospitalSelect');
+      const hospitalList = document.getElementById('hospitalList');
+      const hospitalsContainer = document.getElementById('hospitalsContainer');
+      const donorGrid = document.getElementById('donorGrid');
+      const donorForm = document.getElementById('donorForm');
+      const hospitalFilter = document.getElementById('hospitalFilter');
+      const globalSearch = document.getElementById('globalSearch');
+      const hospitalCount = document.getElementById('hospitalCount');
+      const newHospitalInput = document.getElementById('newHospital');
+      const addHospitalBtn = document.getElementById('addHospitalBtn');
+      const transferList = document.getElementById('transferList');
+      const simulateAll = document.getElementById('simulateAll');
+      const clearDelivered = document.getElementById('clearDelivered');
+
+      // -------- helpers ----------
+      function findHospital(id){ return hospitals.find(h => h.id === id) || null; }
+
+      // rebuild hospital selects and lists
+      function rebuildHospitalUI(){
+        // hospitalSelect (used when adding donor) includes an "Unassigned" option
+        hospitalSelect.innerHTML = '';
+        const emptyOpt = document.createElement('option'); emptyOpt.value=''; emptyOpt.textContent='Unassigned'; hospitalSelect.appendChild(emptyOpt);
+        hospitals.forEach(h => {
+          const opt = document.createElement('option'); opt.value = h.id; opt.textContent = h.name; hospitalSelect.appendChild(opt);
+        });
+
+        // hospitalFilter includes "All hospitals"
+        hospitalFilter.innerHTML = '<option value="">All hospitals</option>';
+        hospitals.forEach(h => {
+          const opt = document.createElement('option'); opt.value = h.id; opt.textContent = h.name; hospitalFilter.appendChild(opt);
+        });
+
+        // hospitalCount
+        hospitalCount.textContent = hospitals.length;
+
+        // hospital list (manage)
+        hospitalList.innerHTML = '';
+        hospitals.forEach(h => {
+          const li = document.createElement('li');
+          li.style.marginBottom = '8px';
+          li.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div>
+                <div style="font-weight:700">${h.name}</div>
+                <div style="font-size:.85rem;color:var(--muted)">${h.city || ''}</div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="btn-sm btn-outline" data-remove="${h.id}">Remove</button>
+              </div>
+            </div>
+          `;
+          hospitalList.appendChild(li);
+        });
+
+        // hospital cards
+        hospitalsContainer.innerHTML = '';
+        hospitals.forEach(h => {
+          const count = donors.filter(d => d.hospitalId === h.id).length;
+          const div = document.createElement('div');
+          div.className = 'hospital-card';
+          div.innerHTML = `
+            <div style="font-weight:700">${h.name}</div>
+            <div style="font-size:.85rem;color:var(--muted)">${h.city || '—'}</div>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+              <div class="pill">${count} donors</div>
+              <button class="btn-sm btn-outline" data-view="${h.id}">View</button>
+              <button class="btn-sm btn-primary" data-newtransfer="${h.id}">Request</button>
+            </div>
+          `;
+          hospitalsContainer.appendChild(div);
+        });
+      }
+
+      function renderDonors(filterText='', hospitalId=''){
+        donorGrid.innerHTML = '';
+        const ft = (filterText || '').toLowerCase();
+        const items = donors.filter(d => {
+          const matchesFilter = !ft || d.name.toLowerCase().includes(ft) || d.organ.toLowerCase().includes(ft) || d.bloodGroup.toLowerCase().includes(ft);
+          const matchesHospital = !hospitalId || hospitalId === '' ? true : (hospitalId === 'unassigned' ? !d.hospitalId : d.hospitalId === hospitalId);
+          return matchesFilter && matchesHospital;
+        });
+
+        if(items.length === 0){
+          donorGrid.innerHTML = `<div style="grid-column:1/-1;color:var(--muted);padding:12px;border-radius:8px">No donors found.</div>`;
+          return;
+        }
+
+        items.forEach(d => {
+          const hosp = findHospital(d.hospitalId);
+          const initials = d.name.split(' ').map(s=>s[0]).slice(0,2).join('').toUpperCase();
+          const card = document.createElement('div'); card.className = 'donor-card';
+          card.innerHTML = `
+            <div class="donor-top">
+              <div class="avatar">${initials}</div>
+              <div style="flex:1">
+                <div style="font-weight:700">${d.name}</div>
+                <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+                  <div class="pill">${d.age} yrs</div>
+                  <div class="pill">${d.bloodGroup}</div>
+                  <div class="pill">${d.organ}</div>
+                  <div class="pill">${hosp? hosp.name : 'Unassigned'}</div>
+                </div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button class="btn-sm btn-primary" data-transfer="${d.id}">Transfer</button>
+              <button class="btn-sm btn-outline" data-edit="${d.id}">Edit</button>
+              <button class="btn-sm btn-danger" data-delete="${d.id}">Remove</button>
+            </div>
+          `;
+          donorGrid.appendChild(card);
+        });
+      }
+
+      function renderTransfers(){
+        transferList.innerHTML = '';
+        if(transfers.length === 0){
+          transferList.innerHTML = `<div style="color:var(--muted)">No transfers yet.</div>`;
+          return;
+        }
+        const sorted = [...transfers].sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+        sorted.forEach(t => {
+          const donor = donors.find(d=>d.id===t.donorId) || {name:'Unknown', organ:t.organ, bloodGroup:t.bloodGroup};
+          const fromH = findHospital(t.fromHospitalId);
+          const toH = findHospital(t.toHospitalId);
+          const statusClass = t.status === 'Pending' ? 'pending' : t.status === 'Dispatched' ? 'dispatched' : t.status === 'In Transit' ? 'in-transit' : 'delivered';
+          const progress = t.status === 'Pending' ? 5 : t.status === 'Dispatched' ? 40 : t.status === 'In Transit' ? 75 : 100;
+
+          const div = document.createElement('div'); div.className='transfer-card';
+          div.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div style="font-weight:700">${donor.name}</div>
+                <div style="font-size:.85rem;color:var(--muted)">${t.organ} • ${t.bloodGroup}</div>
+                <div style="margin-top:6px;font-size:.85rem;color:var(--muted)">
+                  From: <strong>${fromH? fromH.name : 'Unassigned'}</strong><br>
+                  To: <strong>${toH? toH.name : '—'}</strong>
+                </div>
+              </div>
+              <div style="text-align:right">
+                <div class="status ${statusClass}">${t.status}</div>
+                <div style="font-size:.78rem;color:var(--muted);margin-top:6px">${new Date(t.createdAt).toLocaleString()}</div>
+              </div>
+            </div>
+            <div class="progress-bar" aria-hidden="true"><div class="progress-inner" style="width:${progress}%"></div></div>
+            <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px">
+              ${t.status !== 'Delivered' ? `<button class="btn-sm btn-primary" data-advance="${t.id}">Advance</button>` : ''}
+              <button class="btn-sm btn-outline" data-remove="${t.id}">Remove</button>
+            </div>
+          `;
+          transferList.appendChild(div);
+        });
+      }
+
+      // -------- actions ----------
+      donorForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const name = document.getElementById('name').value.trim();
+        const age = document.getElementById('age').value.trim();
+        const bloodGroup = document.getElementById('bloodGroup').value;
+        const organ = document.getElementById('organ').value.trim();
+        const hospitalId = document.getElementById('hospitalSelect').value || null;
+
+        if(!name || !age || !bloodGroup || !organ){
+          alert('Please fill all required fields.');
+          return;
+        }
+
+        const donor = { id: idGen('donor'), name, age: Number(age), bloodGroup, organ, hospitalId, createdAt: nowStr() };
+        donors.push(donor);
+        save(LS.donors, donors);
+        donorForm.reset();
+        renderAll();
+      });
+
+      addHospitalBtn.addEventListener('click', () => {
+        const val = newHospitalInput.value.trim();
+        if(!val) return;
+        hospitals.push({ id: idGen('h'), name: val, city: '' });
+        save(LS.hospitals, hospitals);
+        newHospitalInput.value = '';
+        renderAll();
+      });
+
+      // delegate hospitalList remove
+      hospitalList.addEventListener('click', (e) => {
+        const id = e.target.getAttribute('data-remove');
+        if(!id) return;
+        if(!confirm('Remove hospital? Donors assigned to it will become Unassigned.')) return;
+        hospitals = hospitals.filter(h => h.id !== id);
+        donors = donors.map(d => d.hospitalId === id ? ({...d, hospitalId: null}) : d);
+        save(LS.hospitals, hospitals); save(LS.donors, donors);
+        renderAll();
+      });
+
+      // delegate hospital cards actions (view / request)
+      hospitalsContainer.addEventListener('click', (e) => {
+        const viewId = e.target.getAttribute('data-view');
+        const fromId = e.target.getAttribute('data-newtransfer');
+        if(viewId){
+          hospitalFilter.value = viewId;
+          renderDonors(globalSearch.value, viewId);
+        } else if(fromId){
+          // choose a donor from that hospital
+          const fromDonors = donors.filter(d => d.hospitalId === fromId);
+          if(fromDonors.length === 0){ alert('No donors in that hospital.'); return; }
+          const names = fromDonors.map(d => d.name).join('\\n');
+          const pick = prompt('Enter donor name to transfer (exact):\\n' + names);
+          if(!pick) return;
+          const donor = fromDonors.find(d => d.name === pick);
+          if(!donor){ alert('Donor name not found (exact match required).'); return; }
+          openTransferDialog(donor.id);
+        }
+      });
+
+      // delegate donor grid actions
+      donorGrid.addEventListener('click', (e) => {
+        const transferId = e.target.getAttribute('data-transfer');
+        const editId = e.target.getAttribute('data-edit');
+        const deleteId = e.target.getAttribute('data-delete');
+
+        if(transferId) openTransferDialog(transferId);
+        else if(editId) openEditDialog(editId);
+        else if(deleteId){
+          if(!confirm('Remove donor permanently?')) return;
+          donors = donors.filter(d => d.id !== deleteId);
+          save(LS.donors, donors);
+          renderAll();
+        }
+      });
+
+      // delegate transfers actions
+      transferList.addEventListener('click', (e) => {
+        const adv = e.target.getAttribute('data-advance');
+        const rem = e.target.getAttribute('data-remove');
+        if(adv) advanceTransfer(adv);
+        else if(rem){
+          if(!confirm('Remove transfer?')) return;
+          transfers = transfers.filter(t => t.id !== rem);
+          save(LS.transfers, transfers);
+          renderTransfers();
+        }
+      });
+
+      simulateAll.addEventListener('click', () => {
+        transfers.forEach(t => {
+          if(t.status === 'Pending') t.status = 'Dispatched';
+          else if(t.status === 'Dispatched') t.status = 'In Transit';
+          else if(t.status === 'In Transit') t.status = 'Delivered';
+        });
+        save(LS.transfers, transfers);
+        // Mark delivered donors' hospital assignment to destination
+        transfers.filter(t=>t.status==='Delivered').forEach(t=>{
+          const d = donors.find(x=>x.id===t.donorId); if(d) { d.hospitalId = t.toHospitalId; }
+        });
+        save(LS.donors, donors);
+        renderAll();
+      });
+
+      clearDelivered.addEventListener('click', () => {
+        if(!confirm('Clear all delivered transfers?')) return;
+        transfers = transfers.filter(t => t.status !== 'Delivered');
+        save(LS.transfers, transfers);
+        renderTransfers();
+      });
+
+      // -------- transfer flow helpers ----------
+      function openTransferDialog(donorId){
+        const donor = donors.find(d => d.id === donorId);
+        if(!donor) return alert('Donor not found.');
+        // choose destination hospital by showing a prompt with hospital names
+        const names = hospitals.map(h => h.name).join('\\n');
+        const destName = prompt(`Transfer donor: ${donor.name}\\nOrgan: ${donor.organ}\\nEnter destination hospital name from list:\\n${names}`);
+        if(!destName) return;
+        const dest = hospitals.find(h => h.name.toLowerCase() === destName.trim().toLowerCase());
+        if(!dest) return alert('Destination hospital not found. Check spelling.');
+        const t = {
+          id: idGen('t'),
+          donorId: donor.id,
+          fromHospitalId: donor.hospitalId || null,
+          toHospitalId: dest.id,
+          organ: donor.organ,
+          bloodGroup: donor.bloodGroup,
+          status: 'Pending',
+          createdAt: nowStr(),
+          history: [{status:'Pending', time: nowStr()}]
+        };
+        transfers.push(t);
+        save(LS.transfers, transfers);
+        renderTransfers();
+        alert('Transfer created (Pending). Use "Advance" to progress or "Simulate Progress".');
+      }
+
+      function advanceTransfer(tid){
+        const t = transfers.find(x => x.id === tid); if(!t) return;
+        if(t.status === 'Pending') t.status = 'Dispatched';
+        else if(t.status === 'Dispatched') t.status = 'In Transit';
+        else if(t.status === 'In Transit'){
+          t.status = 'Delivered';
+          // assign donor to destination hospital on delivery
+          const donor = donors.find(d => d.id === t.donorId);
+          if(donor) { donor.hospitalId = t.toHospitalId; save(LS.donors, donors); }
+        }
+        t.history.push({status: t.status, time: nowStr()});
+        save(LS.transfers, transfers);
+        renderAll();
+      }
+
+      // -------- edit donor ----------
+      function openEditDialog(did){
+        const d = donors.find(x => x.id === did); if(!d) return;
+        const newName = prompt('Edit full name:', d.name); if(newName === null) return;
+        const newAge = prompt('Edit age:', d.age); if(newAge === null) return;
+        const newOrgan = prompt('Edit organ:', d.organ); if(newOrgan === null) return;
+        const newBG = prompt('Edit blood group:', d.bloodGroup); if(newBG === null) return;
+        d.name = newName.trim() || d.name;
+        d.age = Number(newAge) || d.age;
+        d.organ = newOrgan.trim() || d.organ;
+        d.bloodGroup = newBG.trim() || d.bloodGroup;
+        save(LS.donors, donors);
+        renderAll();
+      }
+
+      // -------- filters ----------
+      globalSearch.addEventListener('input', () => renderDonors(globalSearch.value, hospitalFilter.value));
+      hospitalFilter.addEventListener('change', () => renderDonors(globalSearch.value, hospitalFilter.value));
+
+      // -------- orchestrate render ----------
+      function renderAll(){
+        save(LS.hospitals, hospitals);
+        save(LS.donors, donors);
+        save(LS.transfers, transfers);
+        rebuildHospitalUI();
+        renderDonors(globalSearch.value, hospitalFilter.value);
+        renderTransfers();
+      }
+
+      // initial render
+      renderAll();
+
+      // keyboard shortcut
+      document.addEventListener('keydown', (e) => {
+        if(e.key === 'n' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA'){
+          document.getElementById('name').focus();
+        }
+      });
+    }); // DOMContentLoaded end
+  </script>
+</body>
+</html>
